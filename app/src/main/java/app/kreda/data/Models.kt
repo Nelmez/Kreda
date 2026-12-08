@@ -249,7 +249,10 @@ object Parse {
         }.toMap()
 
         val bySubject = grades.groupBy { it.subjectId }
-        val ids = (bySubject.keys + summary.keys).distinct()
+        // The summary lists every subject of the class, including the other group's. One with no grade and no
+        // proposed or final mark has nothing to show anyway.
+        val marked = summary.filterValues { it.second != null || it.third != null }.keys
+        val ids = (bySubject.keys + marked).distinct()
         val subjects = ids.map { id ->
             val list = bySubject[id].orEmpty().sortedByDescending { it.createdAt ?: it.date?.atStartOfDay() }
             val s = summary[id]
@@ -318,9 +321,11 @@ object Parse {
 
     fun attendance(raw: String): List<Attendance> = JSONArray(raw).objects().mapNotNull { a ->
         val date = a.anyDate("DayAt", "Day", "DateAt", "Date") ?: return@mapNotNull null
-        val t = a.obj("PresenceType")
-        if (t?.bool("Removed") == true) return@mapNotNull null
-        val kind = when (t?.int("CategoryId")) {
+        // No entry means the pupil wasn't on that lesson's register (e.g. the class's other group), or it
+        // hasn't been filled in yet. Either way it is not part of their attendance.
+        val t = a.obj("PresenceType") ?: return@mapNotNull null
+        if (t.bool("Removed")) return@mapNotNull null
+        val kind = when (t.int("CategoryId")) {
             1, 6 -> PresenceKind.Present
             2 -> PresenceKind.Absent
             3 -> PresenceKind.Excused
@@ -328,7 +333,6 @@ object Parse {
             7 -> PresenceKind.Exempt
             else -> null
         } ?: when {
-            t == null -> PresenceKind.Other
             t.bool("Exemption") -> PresenceKind.Exempt
             t.bool("Late") -> PresenceKind.Late
             t.bool("Absence") && t.bool("Justified") -> PresenceKind.Excused
@@ -340,13 +344,13 @@ object Parse {
             date = date,
             position = a.obj("TimeSlot")?.int("Position") ?: a.int("LessonNumber") ?: 0,
             subject = a.obj("Subject")?.str("Name") ?: "Lekcja",
-            typeName = t?.str("Name") ?: "Brak wpisu",
-            symbol = t?.str("Symbol"),
+            typeName = t.str("Name") ?: "Wpis",
+            symbol = t.str("Symbol"),
             kind = kind,
             topic = a.str("Topic"),
             lessonClassId = a.int("LessonClassId"),
             justification = Justification.of(a.int("JustificationStatus")),
-            alreadyExcused = t?.int("CategoryId") == 5 || t?.bool("AbsenceJustified") == true || t?.bool("Justified") == true,
+            alreadyExcused = t.int("CategoryId") == 5 || t.bool("AbsenceJustified") == true || t.bool("Justified") == true,
         )
     }.sortedWith(compareByDescending<Attendance> { it.date }.thenBy { it.position })
 

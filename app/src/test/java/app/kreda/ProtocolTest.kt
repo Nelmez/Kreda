@@ -279,4 +279,21 @@ class ProtocolTest {
         assertEquals("Brak kolejnych lekcji", at(11, 0).title)
         assertEquals("JUTRO", app.kreda.widget.WidgetModel.of(lessons, day.minusDays(1).atTime(20, 0)).label)
     }
+
+    @Test
+    fun otherGroupsSubjectsAreHidden() {
+        val att = Parse.attendance(
+            """[{"DayAt":"2026-12-01","Subject":{"Name":"Informatyka"},"PresenceType":{"CategoryId":1,"Name":"obecność"}},
+                {"DayAt":"2026-12-01","Subject":{"Name":"Turystyka"},"PresenceType":null},
+                {"DayAt":"2026-12-02","Subject":{"Name":"Turystyka"}}]""",
+        )
+        assertEquals(listOf("Informatyka"), att.map { it.subject })
+
+        val grades = Parse.grades(
+            """{"grades":[],"averages":[],"summary":[
+                {"Subject":{"Id":1,"Name":"Turystyka"},"Entry_1":null,"Entry_2":""},
+                {"Subject":{"Id":2,"Name":"Religia"},"Entry_1":"5"}]}""",
+        )
+        assertEquals(listOf("Religia"), grades.subjects.map { it.name })
+    }
 }
