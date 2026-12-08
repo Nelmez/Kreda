@@ -72,15 +72,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val notes = MutableStateFlow(Section<List<Note>>())
     val messages = MutableStateFlow(Section<List<Message>>())
 
+    // Declared above init: it starts the update check, which uses these.
+    private val updater = Updater(app)
+    val update = MutableStateFlow<UpdateState>(UpdateState.Idle)
+    private var updateJob: Job? = null
+
     init {
         settings.value = repo.settings
         restore()
         checkForUpdate(manual = false)
     }
-
-    private val updater = Updater(app)
-    val update = MutableStateFlow<UpdateState>(UpdateState.Idle)
-    private var updateJob: Job? = null
 
     /** The check on launch stays silent unless there is something newer. */
     fun checkForUpdate(manual: Boolean = true) {

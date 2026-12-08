@@ -2,6 +2,7 @@
 
 package app.kreda.ui.screens
 
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -318,8 +319,13 @@ private fun NowCard(lessons: List<Lesson>, now: LocalDateTime, loading: Boolean,
                     Spacer(Modifier.height(8.dp))
                     Row {
                         val left = Duration.between(time, current.end).toMinutes() + 1
-                        Text("jeszcze $left min", style = MaterialTheme.typography.labelLarge, color = white, modifier = Modifier.weight(1f))
-                        if (next != null) Text("potem: ${next.subject}", style = MaterialTheme.typography.labelLarge, color = dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("jeszcze $left min", style = MaterialTheme.typography.labelLarge, color = white, maxLines = 1)
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            next?.let { "potem: ${it.subject}" }.orEmpty(),
+                            style = MaterialTheme.typography.labelLarge, color = dim, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.End, modifier = Modifier.weight(1f),
+                        )
                     }
                 }
                 next != null -> {
