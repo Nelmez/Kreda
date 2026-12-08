@@ -1,0 +1,223 @@
+package app.kreda
+
+import app.kreda.data.ApPayload
+import app.kreda.data.DemoData
+import app.kreda.data.HebeSigning
+import app.kreda.data.Justification
+import app.kreda.data.LessonStatus
+import app.kreda.data.Parse
+import app.kreda.data.PresenceKind
+import app.kreda.data.Updater
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.security.KeyPairGenerator
+import java.security.Signature
+import java.time.Instant
+import java.time.LocalDate
+import java.util.Base64
+
+@RunWith(RobolectricTestRunner::class)
+class ProtocolTest {
+
+    @Test
+    fun canonicalUrlMatchesReferenceImplementation() {
+        // Expected value produced by Python's urllib quote(path, safe="").lower(), as used by the vulcan-api library.
+        val query = HebeSigning.query(
+            linkedMapOf(
+                "unitId" to "1", "pupilId" to "2", "periodId" to "3",
+                "lastId" to "-2147483648", "pageSize" to "500", "lastSyncDate" to "1970-01-01 01:00:00",
+            ),
+        )
+        val url = "https://lekcjaplus.vulcan.net.pl/warszawa/000123/api/mobile/grade/byPupil?$query"
+        assertEquals(
+            "https://lekcjaplus.vulcan.net.pl/warszawa/000123/api/mobile/grade/byPupil?unitId=1&pupilId=2&periodId=3&lastId=-2147483648&pageSize=500&lastSyncDate=1970-01-01+01%3A00%3A00",
+            url,
+        )
+        // Only the path is signed; the query string is left out (as in the iris/vultron clients).
+        assertEquals("api%2fmobile%2fgrade%2fbypupil", HebeSigning.canonicalUrl(url))
+        assertEquals(
+            "api%2fmobile%2fregister%2fhebe",
+            HebeSigning.canonicalUrl("https://lekcjaplus.vulcan.net.pl/warszawa/api/mobile/register/hebe?mode=2"),
+        )
+    }
+
+    @Test
+    fun endpointUrlHandlesRestUrlsThatAlreadyEndInApi() {
+        // RestURL from register/hebe (shape confirmed in the vultron client's fixtures)
+        assertEquals(
+            "https://lekcjaplus.vulcan.net.pl/warszawa/000123/api/mobile/grade/byPupil",
+            HebeSigning.endpointUrl("https://lekcjaplus.vulcan.net.pl/warszawa/000123/api", "grade/byPupil"),
+        )
+        assertEquals(
+            "https://lekcjaplus.vulcan.net.pl/warszawa/000123/api/mobile/grade/byPupil",
+            HebeSigning.endpointUrl("https://lekcjaplus.vulcan.net.pl/warszawa/000123/api/", "grade/byPupil"),
+        )
+        // Registration base: tenant only, no /api
+        assertEquals(
+            "https://lekcjaplus.vulcan.net.pl/warszawa/api/mobile/register/jwt",
+            HebeSigning.endpointUrl("https://lekcjaplus.vulcan.net.pl/warszawa", "register/jwt"),
+        )
+    }
+
+    @Test
+    fun dateHeaderIsRfc1123Gmt() {
+        assertEquals("Mon, 07 Dec 2026 09:05:00 GMT", HebeSigning.date(Instant.parse("2026-12-07T09:05:00Z")))
+    }
+
+    @Test
+    fun signatureCoversCanonicalUrlDigestAndDateInOrder() {
+        val body = """{"a":1}"""
+        val digest = HebeSigning.digest(body)
+        val parts = HebeSigning.parts("api%2fmobile%2fx", digest, "Mon, 07 Dec 2026 09:05:00 GMT")
+        assertEquals("vCanonicalUrl Digest vDate", parts.headerNames)
+        assertEquals("api%2fmobile%2fx${digest}Mon, 07 Dec 2026 09:05:00 GMT", parts.signedValue)
+        assertEquals("vCanonicalUrl vDate", HebeSigning.parts("c", null, "d").headerNames)
+
+        // Round-trip: a SHA256withRSA signature over the signed value verifies with the public key.
+        val kp = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+        val sig = Signature.getInstance("SHA256withRSA").run { initSign(kp.private); update(parts.signedValue.toByteArray()); sign() }
+        val ok = Signature.getInstance("SHA256withRSA").run { initVerify(kp.public); update(parts.signedValue.toByteArray()); verify(sig) }
+        assertTrue(ok)
+
+        val header = HebeSigning.signatureHeader("abc123", parts.headerNames, Base64.getEncoder().encodeToString(sig))
+        assertTrue(header.startsWith("keyId=\"abc123\",headers=\"vCanonicalUrl Digest vDate\",algorithm=\"sha256withrsa\",signature=Base64(SHA256withRSA("))
+    }
+
+    @Test
+    fun fingerprintIsMd5OfPublicKeyPem() {
+        // Reference: `openssl rsa -pubout` PEM of this key, hashed with `md5 -q pub.pem`.
+        val der = Base64.getDecoder().decode("MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA3Nkx0dDK1Oljbn9Me9J1qhGx9rS8hrM/fMIIRXNdwuui0b3F7GHdA59/ek8lumBkON89GQ+ve2Yvkp43m5fNugzE1iqMBGPySPvODTIdCC0rt5ouOvzB5W/DUR3MczGzmihu8q20+c8AY/y+m0nbWxTDrH1XDCbFxS1UT+bXQ3mb+fExSne9iADEUnv7qlDkm7oUHbhmsWkMPKHfTgTBXIEjb3SoYAeYQsXqPsr90vCycXExHwnELgNwnOPfK7RcKcdCcG44ADnDJ05WzBXhZwpkozOyracCK+uRGTWDZhaZee4p9GVh9I1fUH74JYow1lFfK2GXNfcNiBx45bixCQIDAQAB")
+        assertEquals("92025788540ed9175d91db3b982bf7f8", app.kreda.data.KeyFormat.fingerprint(der))
+        assertTrue(app.kreda.data.KeyFormat.publicKeyPem(der).lines().drop(1).dropLast(2).all { it.length <= 64 })
+    }
+
+    @Test
+    fun apPayloadIsReadFromHtmlAndTenantFromJwt() {
+        val claims = Base64.getUrlEncoder().withoutPadding().encodeToString("""{"tenant":"warszawa","uid":"x"}""".toByteArray())
+        val jwt = "eyJhbGciOiJSUzI1NiJ9.$claims.c2ln"
+        val html = """<html><body><input id="ap" type="hidden" value="{&quot;Tokens&quot;:[&quot;$jwt&quot;],&quot;Alias&quot;:&quot;ola&quot;}"></body></html>"""
+        assertEquals(listOf(jwt), ApPayload.tokens(html))
+        assertEquals(listOf(jwt), ApPayload.tokens("""{"Tokens":["$jwt"]}"""))
+        assertEquals("warszawa", ApPayload.tenant(jwt))
+        assertTrue(ApPayload.tokens("<html>Zaloguj się</html>").isEmpty())
+    }
+
+    @Test
+    fun currentApiFieldNamesAreParsed() {
+        // Record shapes of the current API ("…At" string dates, CategoryId, string message Id).
+        val lessons = Parse.lessons("""[
+          {"Id":1,"DateAt":"2026-12-08","TimeSlot":{"Position":1,"Start":"08:00","End":"08:45"},
+           "Subject":{"Name":"Matematyka"},"Room":{"Code":"12"},"TeacherPrimary":{"DisplayName":"A. Nowak"}},
+          {"Id":2,"DateAt":"2026-12-08","TimeSlot":{"Position":2,"Start":"08:55","End":"09:40"},
+           "Subject":{"Name":"Fizyka"},"Substitution":{"ClassAbsence":false}},
+          {"Id":3,"DateAt":"2026-12-08","TimeSlot":{"Position":3,"Start":"09:50","End":"10:35"},
+           "Subject":{"Name":"Chemia"},"Substitution":{"ChangeDateAt":"2026-12-09","Subject":{"Name":"Chemia"},"TeacherPrimary":{"DisplayName":"B"}}}
+        ]""")
+        assertEquals(3, lessons.size)
+        assertEquals(LessonStatus.Normal, lessons[0].status)
+        assertEquals(LocalDate.of(2026, 12, 8), lessons[0].date)
+        assertEquals(LessonStatus.Cancelled, lessons.first { it.subject == "Fizyka" }.status)
+        val moved = lessons.first { it.subject == "Chemia" }
+        assertEquals(LocalDate.of(2026, 12, 9), moved.date)
+        assertEquals(LessonStatus.Changed, moved.status)
+
+        val att = Parse.attendance("""[
+          {"Id":1,"DayAt":"2026-12-01","TimeSlot":{"Position":1},"Subject":{"Name":"Matematyka"},"PresenceType":{"Name":"Obecność","CategoryId":1}},
+          {"Id":2,"DayAt":"2026-12-01","TimeSlot":{"Position":2},"Subject":{"Name":"Fizyka"},"PresenceType":{"Name":"Nieobecność usprawiedliwiona","Symbol":"u","CategoryId":3}},
+          {"Id":3,"DayAt":"2026-12-01","TimeSlot":{"Position":3},"Subject":{"Name":"WF"},"PresenceType":{"Name":"Spóźnienie","CategoryId":4}},
+          {"Id":4,"DayAt":"2026-12-01","TimeSlot":{"Position":4},"Subject":{"Name":"X"},"PresenceType":{"Name":"Usunięty","CategoryId":2,"Removed":true}}
+        ]""")
+        assertEquals(listOf(PresenceKind.Present, PresenceKind.Excused, PresenceKind.Late), att.sortedBy { it.position }.map { it.kind })
+
+        val exams = Parse.exams("""[{"Id":5,"DeadlineAt":"2026-12-15","DateAt":"2026-12-01","TypeId":2,"Subject":{"Name":"Biologia"},"Content":"Komórka"}]""")
+        assertEquals(LocalDate.of(2026, 12, 15), exams.single().date)
+        assertEquals("Kartkówka", exams.single().type)
+
+        val hw = Parse.homework("""[{"Id":6,"DeadlineAt":"2026-12-10T00:00:00+01:00","DateAt":"2026-12-03","Subject":{"Name":"Polski"},"Content":"Wypracowanie"}]""")
+        assertEquals(LocalDate.of(2026, 12, 10), hw.single().date)
+
+        val msgs = Parse.messages("""[
+          {"Id":"abc-1","Subject":"Zebranie","Content":"<p>Hej</p>","Sender":{"Name":"Sekretariat"},"SentAt":"2026-12-07T15:10:00+01:00","ReadAt":null},
+          {"Id":"abc-2","Subject":"Stara","Content":"x","Sender":{"Name":"A"},"SentAt":"2026-12-01 09:00:00","ReadAt":"2026-12-01 10:00:00"}
+        ]""")
+        assertEquals("abc-1", msgs.first().globalKey)
+        assertEquals(15, msgs.first().sentAt!!.hour)
+        assertEquals(listOf(false, true), msgs.map { it.read })
+
+        val grades = Parse.grades("""{"grades":[{"Id":9,"Content":"5","ModifiedAt":"2026-12-05T10:00:00+01:00",
+            "Column":{"Weight":2,"Subject":{"Id":1,"Name":"Matematyka"},"Category":{"Name":"Sprawdzian"}}}],"averages":[],"summary":[]}""")
+        assertEquals(LocalDate.of(2026, 12, 5), grades.all.single().date)
+
+        val notes = Parse.notes("""[{"Id":3,"ValidAt":"2026-11-20","Positive":true,"Content":"Brawo"}]""")
+        assertEquals(LocalDate.of(2026, 11, 20), notes.single().date)
+    }
+
+    @Test
+    fun gradeValuesAndWeightedAverage() {
+        assertEquals(5.0, Parse.gradeValue("5")!!, 1e-9)
+        assertEquals(4.5, Parse.gradeValue("4+")!!, 1e-9)
+        assertEquals(2.75, Parse.gradeValue("3-")!!, 1e-9)
+        assertNull(Parse.gradeValue("+"))
+        assertNull(Parse.gradeValue("nb"))
+    }
+
+    @Test
+    fun demoDataParsesThroughRealParsers() {
+        val monday = mondayOf(LocalDate.now())
+        val lessons = Parse.lessons(DemoData.timetable(monday))
+        assertEquals(6 + 7 + 6 + 7 + 5, lessons.size)
+        assertTrue(lessons.any { it.status == LessonStatus.Cancelled })
+        assertTrue(lessons.any { it.status == LessonStatus.Changed })
+
+        val grades = Parse.grades(DemoData.grades())
+        assertEquals(10, grades.subjects.size)
+        assertTrue(grades.subjects.all { it.average != null })
+        assertEquals("5", grades.subjects.first { it.name == "Matematyka" }.proposed)
+
+        val att = Parse.attendance(DemoData.attendance(monday.minusWeeks(4), LocalDate.now()))
+        assertTrue(att.any { it.kind == PresenceKind.Present })
+
+        val msgs = Parse.messages(DemoData.messages())
+        assertEquals(5, msgs.size)
+        assertEquals(2, msgs.count { !it.read })
+        assertTrue(msgs.first().preview.startsWith("Dzień dobry"))
+
+        assertEquals(6, Parse.exams(DemoData.exams()).size)
+    }
+
+    @Test
+    fun attendanceJustificationFields() {
+        fun rec(cat: Int, status: Int?, lessonClassId: Int? = 77) = org.json.JSONObject()
+            .put("DayAt", "2026-12-01").put("TimeSlot", org.json.JSONObject().put("Position", 2))
+            .put("Subject", org.json.JSONObject().put("Name", "Fizyka"))
+            .put("PresenceType", org.json.JSONObject().put("CategoryId", cat).put("Name", "x"))
+            .put("JustificationStatus", status ?: org.json.JSONObject.NULL)
+            .apply { if (lessonClassId != null) put("LessonClassId", lessonClassId) }
+        val raw = org.json.JSONArray()
+            .put(rec(2, null)).put(rec(2, 0)).put(rec(2, 2)).put(rec(4, null)).put(rec(5, null))
+            .put(rec(3, 1)).put(rec(1, null)).put(rec(2, null, lessonClassId = null))
+        val a = Parse.attendance(raw.toString())
+        assertEquals(77, a[0].lessonClassId)
+        assertEquals(listOf(null, Justification.Requested, Justification.Rejected, null, null, Justification.Accepted, null, null), a.map { it.justification })
+        // unexcused absence, rejected (re-send), unexcused late → yes; pending, excused late, excused, present, no id → no
+        assertEquals(listOf(true, false, true, true, false, false, false, false), a.map { it.canJustify })
+    }
+
+    @Test
+    fun updateVersionsAndReleaseParsing() {
+        assertTrue(Updater.isNewer("1.0.10", "1.0.9"))
+        assertTrue(Updater.isNewer("1.1", "1.0.7"))
+        assertTrue(!Updater.isNewer("1.0.7", "1.0.7"))
+        assertTrue(!Updater.isNewer("1.0.6", "1.0.7"))
+        fun json(url: String) = """{"tag_name":"v1.2.0","body":"notes","assets":[{"name":"Kreda.apk","size":5,"browser_download_url":"$url"}]}"""
+        val r = Updater.parse(json("https://github.com/Nelmez/Kreda/releases/download/v1.2.0/Kreda.apk"))!!
+        assertEquals("1.2.0", r.version)
+        assertEquals(5L, r.size)
+        assertNull(Updater.parse(json("https://example.com/Kreda.apk")))
+        assertNull(Updater.parse("""{"tag_name":"v2","assets":[]}"""))
+    }
+}

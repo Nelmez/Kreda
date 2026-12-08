@@ -1,0 +1,93 @@
+{
+ "hosts": {
+  "sso": "eduvulcan.pl"
+ },
+ "websites": [
+  {
+   "Prefix": "3S1",
+   "Label": "uonetplus.vulcan.net.pl",
+   "CommunicationUrl": "https://lekcjaplus.vulcan.net.pl",
+   "WebsiteUrl": "https://uonetplus.vulcan.net.pl",
+   "SelectorUrl": "https://aktywuj.vulcan.net.pl",
+   "LandingUrl": [
+    "https://uczen.eduvulcan.pl"
+   ],
+   "Tenants": [
+    "wroclaw",
+    "saas1",
+    "serwis6e"
+   ]
+  },
+  {
+   "Prefix": "OP1",
+   "Label": "Opole",
+   "CommunicationUrl": "https://uonetplus-komunikacja.eszkola.opolskie.pl",
+   "WebsiteUrl": "https://uonetplus.eszkola.opolskie.pl",
+   "SelectorUrl": null,
+   "LandingUrl": null,
+   "Tenants": [
+    "opole"
+   ]
+  },
+  {
+   "Prefix": "GD1",
+   "Label": "Gda\u0144sk",
+   "CommunicationUrl": "https://uonetplus-komunikacja.edu.gdansk.pl",
+   "WebsiteUrl": "https://uonetplus.edu.gdansk.pl",
+   "SelectorUrl": "https://aktywuj.edu.gdansk.pl",
+   "LandingUrl": null,
+   "Tenants": [
+    "gdansk"
+   ]
+  },
+  {
+   "Prefix": "TA1",
+   "Label": "Tarn\u00f3w",
+   "CommunicationUrl": "https://uonetplus-komunikacja.umt.tarnow.pl",
+   "WebsiteUrl": "https://uonetplus.umt.tarnow.pl",
+   "SelectorUrl": "https://aktywuj.umt.tarnow.pl",
+   "LandingUrl": null,
+   "Tenants": [
+    "tarnow"
+   ]
+  },
+  {
+   "Prefix": "LU1",
+   "Label": "Lublin",
+   "CommunicationUrl": "https://uonetplus-komunikacja.edu.lublin.eu",
+   "WebsiteUrl": "https://uczen.edu.lublin.eu",
+   "SelectorUrl": "https://aktywuj.edu.lublin.eu",
+   "LandingUrl": null,
+   "Tenants": [
+    "lublin"
+   ]
+  },
+  {
+   "Prefix": "KO1",
+   "Label": "Koszalin",
+   "CommunicationUrl": "https://uonetplus-komunikacja.eduportal.koszalin.pl",
+   "WebsiteUrl": "https://uonetplus.eduportal.koszalin.pl",
+   "SelectorUrl": "https://aktywuj.eduportal.koszalin.pl",
+   "LandingUrl": null,
+   "Tenants": [
+    "koszalin"
+   ]
+  },
+  {
+   "Prefix": "P01",
+   "Label": "Pro-EfebMobile",
+   "CommunicationUrl": "https://komunikacja-pro-efebmobile.vdpo.pl",
+   "WebsiteUrl": "https://uonetplus-pro-efebmobile.vdpo.pl",
+   "SelectorUrl": "https://wybierz-pro-efebmobile.vdpo.pl",
+   "LandingUrl": [
+    "https://efeb-logowanie-pro-efebmobile.vdpo.pl",
+    "https://uczenplus-pro-efebmobile.vdpo.pl",
+    "https://uczen-pro-efebmobile.vdpo.pl"
+   ],
+   "Tenants": [
+    "kasias",
+    "vulcan"
+   ]
+  }
+ ]
+}
