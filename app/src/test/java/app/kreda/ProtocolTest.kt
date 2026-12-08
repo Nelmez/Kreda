@@ -330,4 +330,24 @@ class ProtocolTest {
         )
         assertEquals(listOf("Fizyka · kartkówka" to "jutro"), up.rows.map { it.left to it.right })
     }
+
+    @Test
+    fun skippingSeveralLessons() {
+        val today = LocalDate.of(2026, 12, 8)
+        fun att(subject: String, present: Int, absent: Int) = List(present + absent) {
+            app.kreda.data.Attendance(today, 1, subject, "x", null, if (it < present) PresenceKind.Present else PresenceKind.Absent, null)
+        }
+        fun lesson(n: Int, subject: String) = app.kreda.data.Lesson(today, n, null, null, subject, null, null, null, LessonStatus.Normal, null)
+        val plan = app.kreda.data.SkipPlan.of(
+            att("Fizyka", 6, 4) + att("Chemia", 30, 0),
+            listOf(lesson(1, "Chemia"), lesson(2, "Fizyka"), lesson(3, "Fizyka"), lesson(4, "Fizyka"), lesson(5, "Nowy")),
+            emptyList(), today,
+        )
+        // Fizyka: 6 of 13 after three more misses
+        assertEquals(listOf("Fizyka" to 3, "Chemia" to 1, "Nowy" to 1), plan.subjects.map { it.subject to it.count })
+        assertEquals(app.kreda.data.SkipAdvice.Verdict.No, plan.verdict)
+        assertNull(plan.subjects.last().advice)
+        assertEquals(90.0, plan.overall!!.first, 1e-9)
+        assertEquals(80.0, plan.overall!!.second, 1e-9)
+    }
 }

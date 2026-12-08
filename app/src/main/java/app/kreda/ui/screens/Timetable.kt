@@ -62,6 +62,14 @@ import app.kreda.data.Attendance
 import app.kreda.data.Exam
 import app.kreda.data.Period
 import app.kreda.data.SkipAdvice
+import app.kreda.data.SkipPlan
+import app.kreda.ui.plural
+import androidx.activity.compose.BackHandler
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import app.kreda.data.SubjectAttendance
 import kotlin.math.floor
 import app.kreda.data.Lesson
@@ -93,6 +101,12 @@ fun TimetableScreen(
     exams: List<Exam> = emptyList(),
 ) {
     var asked by remember { mutableStateOf<Lesson?>(null) }
+    // Picking several lessons; the picks survive swiping between days and weeks.
+    var selecting by remember { mutableStateOf(false) }
+    var picked by remember { mutableStateOf(listOf<Lesson>()) }
+    var showPlan by remember { mutableStateOf(false) }
+    fun stopSelecting() { selecting = false; picked = emptyList() }
+    BackHandler(enabled = selecting) { stopSelecting() }
     val today = now.toLocalDate()
     val lessons = section?.data.orEmpty()
     val hasWeekend = lessons.any { it.date.dayOfWeek.value >= 6 }
@@ -169,6 +183,9 @@ fun TimetableScreen(
 
         asked?.let { SkipSheet(it, attendance, periods, exams, today) { asked = null } }
 
+        if (showPlan) PlanSheet(picked, attendance, periods, exams, today) { showPlan = false }
+
+        Box(Modifier.weight(1f)) {
         PullToRefreshBox(
             isRefreshing = section?.loading == true && section.data != null,
             onRefresh = onRefresh,
@@ -186,15 +203,54 @@ fun TimetableScreen(
                 } else {
                     LazyColumn(
                         Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = if (selecting) 140.dp else 24.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
+                        if (!selecting && list.any { it.status != LessonStatus.Cancelled }) {
+                            item(key = "pick") {
+                                FilledTonalButton(onClick = { selecting = true }, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Czy mogę opuścić kilka lekcji?")
+                                }
+                            }
+                        }
                         items(list, key = { "${it.position}-${it.subject}-${it.group}-${it.start}" }) { l ->
-                            LessonRow(l, now.takeIf { day == today }, onClick = if (l.status == LessonStatus.Cancelled) null else ({ asked = l }))
+                            val open = l.status != LessonStatus.Cancelled
+                            LessonRow(
+                                l, now.takeIf { day == today },
+                                checked = if (selecting && open) l in picked else null,
+                                onClick = when {
+                                    !open -> null
+                                    selecting -> ({ picked = if (l in picked) picked - l else picked + l })
+                                    else -> ({ asked = l })
+                                },
+                            )
                         }
                     }
                 }
             }
+        }
+        if (selecting) {
+            val day = days[pager.currentPage.coerceIn(0, days.lastIndex)]
+            val open = lessons.filter { it.date == day && it.status != LessonStatus.Cancelled }
+            val wholeDay = open.isNotEmpty() && picked.containsAll(open)
+            Surface(tonalElevation = 3.dp, shadowElevation = 8.dp, modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter)) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            if (picked.isEmpty()) "Zaznacz lekcje" else "Wybrane: ${picked.size}",
+                            style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { picked = if (wholeDay) picked - open.toSet() else (picked + open).distinct() }, enabled = open.isNotEmpty()) {
+                            Text(if (wholeDay) "Odznacz dzień" else "Cały dzień")
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { stopSelecting() }) { Text("Anuluj") }
+                        Button(onClick = { showPlan = true }, enabled = picked.isNotEmpty(), modifier = Modifier.weight(1f)) { Text("Sprawdź") }
+                    }
+                }
+            }
+        }
         }
     }
 }
@@ -255,7 +311,80 @@ private fun SkipSheet(
 }
 
 @Composable
-private fun LessonRow(l: Lesson, now: LocalDateTime?, onClick: (() -> Unit)?) {
+private fun PlanSheet(
+    picked: List<Lesson>,
+    attendance: Section<List<Attendance>>,
+    periods: List<Period>,
+    exams: List<Exam>,
+    today: LocalDate,
+    onDismiss: () -> Unit,
+) {
+    val s = LocalSemantic.current
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                "Czy mogę opuścić ${plural(picked.size, "lekcję", "lekcje", "lekcji")}?",
+                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            val tests = picked.filter { l -> exams.any { it.date == l.date && it.subject == l.subject } }.map { it.subject }.distinct()
+            if (tests.isNotEmpty()) Text("Sprawdzian w tym czasie: ${tests.joinToString(", ")}", style = MaterialTheme.typography.titleSmall, color = s.bad)
+            val data = attendance.data
+            if (data == null) {
+                if (attendance.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                else Text(attendance.error ?: "Nie udało się pobrać frekwencji.", style = MaterialTheme.typography.bodyMedium)
+                return@Column
+            }
+            val plan = SkipPlan.of(data, picked, periods, today)
+            fun pct(v: Double) = "${floor(v).toInt()}%"
+            fun color(v: SkipAdvice.Verdict?) = when (v) {
+                SkipAdvice.Verdict.Safe -> s.excellent
+                SkipAdvice.Verdict.Careful -> s.fair
+                SkipAdvice.Verdict.No -> s.bad
+                null -> s.neutral
+            }
+            Text(
+                when (plan.verdict) {
+                    SkipAdvice.Verdict.Safe -> "Możesz"
+                    SkipAdvice.Verdict.Careful -> "Możesz, ale uważaj"
+                    SkipAdvice.Verdict.No -> "Lepiej nie"
+                    null -> "Brak danych"
+                },
+                style = MaterialTheme.typography.headlineMedium, color = color(plan.verdict),
+            )
+            plan.overall?.let { (before, after) ->
+                Text("Cała frekwencja ${pct(before)} → ${pct(after)}", style = MaterialTheme.typography.titleSmall)
+            }
+            plan.subjects.forEach { item ->
+                val a = item.advice
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("${item.subject} × ${item.count}", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            when {
+                                a == null -> "brak wpisów w tym semestrze"
+                                a.after.percent < 50 -> "spadniesz poniżej 50%"
+                                else -> "potem możesz opuścić jeszcze ${a.after.canMiss}"
+                            },
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    if (a != null) Text("${pct(a.now.percent)} → ${pct(a.after.percent)}", style = MaterialTheme.typography.titleSmall, color = color(a.verdict))
+                }
+            }
+            Text(
+                "Próg 50% liczony od lekcji, które już się odbyły. Nieobecności i tak trzeba usprawiedliwić.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LessonRow(l: Lesson, now: LocalDateTime?, checked: Boolean?, onClick: (() -> Unit)?) {
     val s = LocalSemantic.current
     val t = now?.toLocalTime()
     val isNow = t != null && l.start != null && l.end != null && !t.isBefore(l.start) && t.isBefore(l.end)
@@ -277,7 +406,7 @@ private fun LessonRow(l: Lesson, now: LocalDateTime?, onClick: (() -> Unit)?) {
         KredaCard(
             Modifier.weight(1f),
             onClick = onClick,
-            color = if (isNow) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
+            color = if (isNow || checked == true) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
             padding = PaddingValues(0.dp),
         ) {
             Row(Modifier.height(IntrinsicSize.Min).fillMaxWidth()) {
@@ -290,7 +419,9 @@ private fun LessonRow(l: Lesson, now: LocalDateTime?, onClick: (() -> Unit)?) {
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (past) 0.55f else 1f),
                             maxLines = 2, overflow = TextOverflow.Ellipsis,
                         )
-                        if (l.position > 0) {
+                        if (checked != null) {
+                            Checkbox(checked = checked, onCheckedChange = null)
+                        } else if (l.position > 0) {
                             Text("${l.position}.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.outline)
                         }
                     }

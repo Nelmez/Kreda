@@ -13,7 +13,7 @@ Independent app — not affiliated with VULCAN sp. z o.o.
 - **Kalkulator ocen**: try out grades, or see what you need for a target average
 - **Writing and replying to messages**
 - **Notifications** for new grades, messages and timetable changes (Ustawienia → Powiadomienia; checked about every 30 min)
-- **"Czy mogę to opuścić?"**: tap a lesson in Plan to see what missing it does to your frekwencja
+- **"Czy mogę to opuścić?"**: tap a lesson in Plan to see what missing it does to your frekwencja, or pick several lessons and check them together
 - **Home screen widgets**: current/next lesson, the day's plan, latest grades, upcoming tests and homework, frekwencja
 - Offline cache (encrypted), light/dark/Material You, several students per account, demo mode
 

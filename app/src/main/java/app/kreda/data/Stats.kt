@@ -54,14 +54,41 @@ fun List<Attendance>.inSemester(periods: List<Period>, today: LocalDate): List<A
     return filter { !it.date.isBefore(s.start) && !it.date.isAfter(s.end) }
 }
 
-/** What missing one more lesson of a subject would do. */
+/** What missing several lessons at once would do, subject by subject and overall. */
+data class SkipPlan(
+    val subjects: List<Item>,
+    /** All subjects together, before and after; null when nothing is recorded yet. */
+    val overall: Pair<Double, Double>?,
+    val verdict: SkipAdvice.Verdict?,
+) {
+    /** [advice] is null for a subject with no recorded lessons. */
+    data class Item(val subject: String, val count: Int, val advice: SkipAdvice?)
+
+    companion object {
+        fun of(attendance: List<Attendance>, skipped: List<Lesson>, periods: List<Period>, today: LocalDate): SkipPlan {
+            val items = skipped.groupingBy { it.subject }.eachCount()
+                .map { (subject, n) -> Item(subject, n, SkipAdvice.of(attendance, subject, periods, today, n)) }
+                // Worst first.
+                .sortedWith(compareByDescending<Item> { it.advice?.verdict?.ordinal ?: -1 }.thenBy { it.advice?.after?.percent ?: 101.0 })
+            val all = SubjectAttendance.of(attendance.inSemester(periods, today))
+            val present = all.sumOf { it.present }
+            val total = all.sumOf { it.total }
+            val overall = if (total > 0) present * 100.0 / total to present * 100.0 / (total + skipped.size) else null
+            var verdict = items.mapNotNull { it.advice?.verdict }.maxByOrNull { it.ordinal }
+            if (overall != null && overall.second < 50) verdict = SkipAdvice.Verdict.No
+            return SkipPlan(items, overall, verdict)
+        }
+    }
+}
+
+/** What missing [count] more lessons of a subject would do. */
 data class SkipAdvice(val now: SubjectAttendance, val after: SubjectAttendance, val verdict: Verdict) {
     enum class Verdict { Safe, Careful, No }
 
     companion object {
-        fun of(attendance: List<Attendance>, subject: String, periods: List<Period>, today: LocalDate): SkipAdvice? {
+        fun of(attendance: List<Attendance>, subject: String, periods: List<Period>, today: LocalDate, count: Int = 1): SkipAdvice? {
             val now = SubjectAttendance.of(attendance.inSemester(periods, today)).firstOrNull { it.subject == subject } ?: return null
-            val after = now.copy(total = now.total + 1)
+            val after = now.copy(total = now.total + count)
             val verdict = when {
                 after.percent < 50 -> Verdict.No
                 after.percent < 75 || after.canMiss < 2 -> Verdict.Careful
