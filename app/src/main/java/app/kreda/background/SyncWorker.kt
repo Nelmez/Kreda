@@ -13,7 +13,12 @@ import app.kreda.data.Parse
 import app.kreda.data.Repository
 import app.kreda.mondayOf
 import app.kreda.ui.dm
-import app.kreda.widget.LessonWidget
+import app.kreda.widget.AttendanceWidget
+import app.kreda.widget.GradesWidget
+import app.kreda.widget.UpcomingWidget
+import app.kreda.widget.Widgets
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
 import kotlinx.coroutines.CancellationException
 import java.time.LocalDate
 import java.util.concurrent.TimeUnit
@@ -28,12 +33,12 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         for (a in accounts) {
             val who = if (accounts.size > 1) "${a.firstName}: " else ""
             attempt { plan(repo, a, who, notify) }
-            if (notify) {
-                attempt { grades(repo, a, who) }
-                attempt { messages(repo, a, who) }
-            }
+            if (notify || Widgets.has(applicationContext, GradesWidget::class.java)) attempt { grades(repo, a, who, notify) }
+            if (notify) attempt { messages(repo, a, who) }
+            if (Widgets.has(applicationContext, UpcomingWidget::class.java)) attempt { upcoming(repo, a) }
+            if (Widgets.has(applicationContext, AttendanceWidget::class.java)) attempt { attendance(repo, a) }
         }
-        LessonWidget.refresh(applicationContext)
+        Widgets.refresh(applicationContext)
         // A failed look is simply retried at the next period.
         return Result.success()
     }
@@ -70,11 +75,26 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         repo.markSeen("plan", a, changes.map(Changes::key))
     }
 
-    private suspend fun grades(repo: Repository, a: Account, who: String) {
+    private suspend fun upcoming(repo: Repository, a: Account) {
+        repo.store("${a.key}|exams", repo.exams(a))
+        repo.store("${a.key}|homework", repo.homework(a))
+    }
+
+    /** The whole year is many pages, so only every few hours. */
+    private suspend fun attendance(repo: Repository, a: Account) {
+        val today = LocalDate.now()
+        val from = a.yearPeriods().firstOrNull()?.start ?: today.minusMonths(3)
+        val key = "${a.key}|attendance:$from"
+        if (repo.cachedWithin(key, 3 * 60 * 60 * 1000L)) return
+        repo.store(key, repo.attendance(a, from, today))
+    }
+
+    private suspend fun grades(repo: Repository, a: Account, who: String, notify: Boolean) {
         val period = a.currentPeriod()
         val raw = repo.grades(a, period)
         val data = Parse.grades(raw)
         repo.store("${a.key}|grades:${period?.id}", raw)
+        if (!notify) return
         // The content is part of the key, so a corrected grade is announced again.
         val key = { g: app.kreda.data.Grade -> "${g.id}:${g.content}" }
         Changes.fresh(repo.seen("grades", a), data.all) { repo.hash(key(it)) }.take(MAX).forEach { g ->
@@ -101,11 +121,20 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         private const val NAME = "sync"
         private const val MAX = 5
 
+        /** A look right away, so a freshly placed widget has something to show. */
+        fun runOnce(context: Context) {
+            if (Repository(context).accounts().isEmpty()) return
+            val request = OneTimeWorkRequestBuilder<SyncWorker>()
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork("$NAME-now", ExistingWorkPolicy.REPLACE, request)
+        }
+
         /** Runs while there is someone signed in and either notifications or a widget need it. */
         fun schedule(context: Context) {
             val repo = Repository(context)
             val work = WorkManager.getInstance(context)
-            if (repo.accounts().isEmpty() || !(repo.settings.notifications || LessonWidget.exists(context))) {
+            if (repo.accounts().isEmpty() || !(repo.settings.notifications || Widgets.any(context))) {
                 work.cancelUniqueWork(NAME)
                 return
             }

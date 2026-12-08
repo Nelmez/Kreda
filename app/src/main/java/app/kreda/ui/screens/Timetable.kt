@@ -50,6 +50,20 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.kreda.Section
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import app.kreda.data.Attendance
+import app.kreda.data.Exam
+import app.kreda.data.Period
+import app.kreda.data.SkipAdvice
+import app.kreda.data.SubjectAttendance
+import kotlin.math.floor
 import app.kreda.data.Lesson
 import app.kreda.data.LessonStatus
 import app.kreda.mondayOf
@@ -74,7 +88,11 @@ fun TimetableScreen(
     onWeek: (LocalDate) -> Unit,
     onRefresh: () -> Unit,
     now: LocalDateTime = LocalDateTime.now(),
+    attendance: Section<List<Attendance>> = Section(),
+    periods: List<Period> = emptyList(),
+    exams: List<Exam> = emptyList(),
 ) {
+    var asked by remember { mutableStateOf<Lesson?>(null) }
     val today = now.toLocalDate()
     val lessons = section?.data.orEmpty()
     val hasWeekend = lessons.any { it.date.dayOfWeek.value >= 6 }
@@ -149,6 +167,8 @@ fun TimetableScreen(
             )
         }
 
+        asked?.let { SkipSheet(it, attendance, periods, exams, today) { asked = null } }
+
         PullToRefreshBox(
             isRefreshing = section?.loading == true && section.data != null,
             onRefresh = onRefresh,
@@ -170,7 +190,7 @@ fun TimetableScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         items(list, key = { "${it.position}-${it.subject}-${it.group}-${it.start}" }) { l ->
-                            LessonRow(l, now.takeIf { day == today })
+                            LessonRow(l, now.takeIf { day == today }, onClick = if (l.status == LessonStatus.Cancelled) null else ({ asked = l }))
                         }
                     }
                 }
@@ -180,7 +200,62 @@ fun TimetableScreen(
 }
 
 @Composable
-private fun LessonRow(l: Lesson, now: LocalDateTime?) {
+private fun SkipSheet(
+    lesson: Lesson,
+    attendance: Section<List<Attendance>>,
+    periods: List<Period>,
+    exams: List<Exam>,
+    today: LocalDate,
+    onDismiss: () -> Unit,
+) {
+    val s = LocalSemantic.current
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Czy mogę to opuścić?", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(lesson.subject, style = MaterialTheme.typography.titleLarge)
+            if (exams.any { it.date == lesson.date && it.subject == lesson.subject }) {
+                Pill("tego dnia jest z tego sprawdzian", s.bad)
+            }
+            val data = attendance.data
+            val advice = data?.let { SkipAdvice.of(it, lesson.subject, periods, today) }
+            when {
+                advice != null -> {
+                    val (headline, color) = when (advice.verdict) {
+                        SkipAdvice.Verdict.Safe -> "Możesz" to s.excellent
+                        SkipAdvice.Verdict.Careful -> "Możesz, ale uważaj" to s.fair
+                        SkipAdvice.Verdict.No -> "Lepiej nie" to s.bad
+                    }
+                    Text(headline, style = MaterialTheme.typography.headlineMedium, color = color)
+                    fun pct(a: SubjectAttendance) = "${floor(a.percent).toInt()}%"
+                    Text(
+                        "Frekwencja ${pct(advice.now)} → ${pct(advice.after)} po tej nieobecności",
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Text(
+                        when {
+                            advice.after.percent < 50 -> "Spadniesz poniżej 50% z tego przedmiotu."
+                            advice.after.canMiss == 0 -> "Potem nie będzie już można nic opuścić."
+                            else -> "Potem możesz opuścić jeszcze ${advice.after.canMiss}."
+                        } + " Teraz: ${advice.now.present} z ${advice.now.total}.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        "Próg 50% liczony od lekcji, które już się odbyły. Nieobecność i tak trzeba usprawiedliwić.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                data == null && attendance.loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                data == null -> Text(attendance.error ?: "Nie udało się pobrać frekwencji.", style = MaterialTheme.typography.bodyMedium)
+                else -> Text("Nie ma jeszcze wpisów frekwencji z tego przedmiotu w tym semestrze.", style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+}
+
+@Composable
+private fun LessonRow(l: Lesson, now: LocalDateTime?, onClick: (() -> Unit)?) {
     val s = LocalSemantic.current
     val t = now?.toLocalTime()
     val isNow = t != null && l.start != null && l.end != null && !t.isBefore(l.start) && t.isBefore(l.end)
@@ -201,6 +276,7 @@ private fun LessonRow(l: Lesson, now: LocalDateTime?) {
         }
         KredaCard(
             Modifier.weight(1f),
+            onClick = onClick,
             color = if (isNow) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
             padding = PaddingValues(0.dp),
         ) {

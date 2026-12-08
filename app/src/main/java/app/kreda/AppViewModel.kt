@@ -6,7 +6,7 @@ import androidx.lifecycle.viewModelScope
 import app.kreda.background.Channel
 import app.kreda.background.Notifier
 import app.kreda.background.SyncWorker
-import app.kreda.widget.LessonWidget
+import app.kreda.widget.Widgets
 import app.kreda.data.Account
 import app.kreda.data.Contact
 import app.kreda.data.Attendance
@@ -215,7 +215,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun backgroundChanged() {
         SyncWorker.schedule(getApplication())
-        LessonWidget.refresh(getApplication())
+        Widgets.refresh(getApplication())
     }
 
     private fun clearData() {
@@ -257,6 +257,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (account.value?.key != acc.key) return@launch
                 repo.store(key, raw)
                 flow.value = Section(parsed)
+                Widgets.refresh(getApplication())
             } catch (e: Exception) {
                 flow.update { it.copy(loading = false, error = friendly(e)) }
             }
@@ -284,7 +285,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val raw = repo.timetable(acc, monday, monday.plusDays(6))
                 val parsed = Parse.lessons(raw)
                 repo.store(key, raw)
-                LessonWidget.refresh(getApplication())
+                Widgets.refresh(getApplication())
                 Section(parsed)
             } catch (e: Exception) {
                 start.copy(loading = false, error = friendly(e))

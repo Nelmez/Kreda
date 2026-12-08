@@ -1,5 +1,7 @@
 package app.kreda.data
 
+import java.time.LocalDate
+
 /** Attendance in one subject. Lateness counts as present; exemptions are not counted at all. */
 data class SubjectAttendance(val subject: String, val present: Int, val total: Int) {
     val percent: Double get() = if (total > 0) present * 100.0 / total else 0.0
@@ -41,4 +43,31 @@ object GradeCalc {
             val avg = average(entries + Entry(Parse.gradeValue(g)!!, weight)) ?: return@firstOrNull false
             avg >= target - 1e-9
         }
+}
+
+/** The semester [today] falls in, if the diary says when semesters start and end. */
+fun semesterOf(periods: List<Period>, today: LocalDate): Period? =
+    periods.firstOrNull { p -> p.start != null && p.end != null && !today.isBefore(p.start) && !today.isAfter(p.end) }
+
+fun List<Attendance>.inSemester(periods: List<Period>, today: LocalDate): List<Attendance> {
+    val s = semesterOf(periods, today) ?: return this
+    return filter { !it.date.isBefore(s.start) && !it.date.isAfter(s.end) }
+}
+
+/** What missing one more lesson of a subject would do. */
+data class SkipAdvice(val now: SubjectAttendance, val after: SubjectAttendance, val verdict: Verdict) {
+    enum class Verdict { Safe, Careful, No }
+
+    companion object {
+        fun of(attendance: List<Attendance>, subject: String, periods: List<Period>, today: LocalDate): SkipAdvice? {
+            val now = SubjectAttendance.of(attendance.inSemester(periods, today)).firstOrNull { it.subject == subject } ?: return null
+            val after = now.copy(total = now.total + 1)
+            val verdict = when {
+                after.percent < 50 -> Verdict.No
+                after.percent < 75 || after.canMiss < 2 -> Verdict.Careful
+                else -> Verdict.Safe
+            }
+            return SkipAdvice(now, after, verdict)
+        }
+    }
 }

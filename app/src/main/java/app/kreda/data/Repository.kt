@@ -200,6 +200,9 @@ class Repository(private val context: Context) {
         String(SecureBox.decrypt(cacheFile(key).readBytes()))
     }.getOrNull()
 
+    fun cachedWithin(key: String, millis: Long): Boolean =
+        !demo && System.currentTimeMillis() - cacheFile(key).lastModified() < millis
+
     fun store(key: String, raw: String) {
         if (demo) return
         runCatching { cacheFile(key).writeBytes(SecureBox.encrypt(raw.toByteArray())) }

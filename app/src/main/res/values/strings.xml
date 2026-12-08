@@ -2,4 +2,13 @@
 <resources>
     <string name="app_name">Kreda</string>
     <string name="widget_description">Bieżąca i następna lekcja</string>
+    <string name="widget_day">Plan dnia</string>
+    <string name="widget_day_description">Lekcje na dziś lub jutro</string>
+    <string name="widget_grades">Oceny</string>
+    <string name="widget_grades_description">Ostatnie oceny i średnia</string>
+    <string name="widget_upcoming">Nadchodzące</string>
+    <string name="widget_upcoming_description">Sprawdziany i zadania domowe</string>
+    <string name="widget_attendance">Frekwencja</string>
+    <string name="widget_attendance_description">Frekwencja i najsłabsze przedmioty</string>
+    <string name="widget_lesson">Teraz i następna</string>
 </resources>

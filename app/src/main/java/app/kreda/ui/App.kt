@@ -153,7 +153,7 @@ private fun MainShell(vm: AppViewModel) {
         }
     }
     LaunchedEffect(tab) {
-        if (tab == Tab.Attendance && attendance.data == null && !attendance.loading) vm.loadAttendance()
+        if ((tab == Tab.Attendance || tab == Tab.Plan) && attendance.data == null && !attendance.loading) vm.loadAttendance()
     }
     LaunchedEffect(tab, planWeek) {
         if (tab == Tab.Plan) {
@@ -277,7 +277,10 @@ private fun MainShell(vm: AppViewModel) {
                                         val w = LocalDate.parse(planWeek)
                                         Column(Modifier.statusBarsPadding()) {
                                             KredaTopBar("Plan lekcji")
-                                            TimetableScreen(w, weeks[w], onWeek = { planWeek = it.toString() }, onRefresh = { vm.loadWeek(w) })
+                                            TimetableScreen(
+                                                w, weeks[w], onWeek = { planWeek = it.toString() }, onRefresh = { vm.loadWeek(w) },
+                                                attendance = attendance, periods = acc.yearPeriods(), exams = exams.data.orEmpty(),
+                                            )
                                         }
                                     }
                                     Tab.Grades -> Column(Modifier.statusBarsPadding()) {

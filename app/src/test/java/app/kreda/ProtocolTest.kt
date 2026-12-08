@@ -296,4 +296,38 @@ class ProtocolTest {
         )
         assertEquals(listOf("Religia"), grades.subjects.map { it.name })
     }
+
+    @Test
+    fun skipAdvice() {
+        val today = LocalDate.of(2026, 12, 8)
+        fun list(present: Int, absent: Int) = List(present + absent) {
+            app.kreda.data.Attendance(today, 1, "Fizyka", "x", null, if (it < present) PresenceKind.Present else PresenceKind.Absent, null)
+        }
+        fun of(p: Int, a: Int) = app.kreda.data.SkipAdvice.of(list(p, a), "Fizyka", emptyList(), today)!!
+        assertEquals(app.kreda.data.SkipAdvice.Verdict.Safe, of(20, 1).verdict)
+        assertEquals(app.kreda.data.SkipAdvice.Verdict.Careful, of(7, 3).verdict)
+        // 5 of 10: one more miss is 5 of 11, under half
+        assertEquals(app.kreda.data.SkipAdvice.Verdict.No, of(5, 5).verdict)
+        assertNull(app.kreda.data.SkipAdvice.of(list(1, 0), "Chemia", emptyList(), today))
+    }
+
+    @Test
+    fun listWidgets() {
+        val day = LocalDate.of(2026, 12, 8)
+        val lessons = (0 until 6).map {
+            app.kreda.data.Lesson(day, it + 1, java.time.LocalTime.of(8 + it, 0), java.time.LocalTime.of(8 + it, 45), "L$it", "1", null, null, LessonStatus.Normal, null)
+        }
+        val now = app.kreda.widget.ListContent.day(lessons, day.atTime(11, 10), 3)
+        assertEquals("DZISIAJ", now.title)
+        assertEquals(listOf("11:00  L3", "12:00  L4", "13:00  L5"), now.rows.map { it.left })
+        assertEquals(app.kreda.widget.ListContent.Style.Highlight, now.rows[0].style)
+        assertEquals(day.atTime(11, 45), now.until)
+        assertEquals("JUTRO", app.kreda.widget.ListContent.day(lessons, day.minusDays(1).atTime(18, 0), 3).title)
+
+        val up = app.kreda.widget.ListContent.upcoming(
+            listOf(app.kreda.data.Exam(1, day.plusDays(1), "Fizyka", "Kartkówka", null, null), app.kreda.data.Exam(2, day.minusDays(1), "Stare", "Sprawdzian", null, null)),
+            emptyList(), day, 5,
+        )
+        assertEquals(listOf("Fizyka · kartkówka" to "jutro"), up.rows.map { it.left to it.right })
+    }
 }
