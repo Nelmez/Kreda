@@ -112,7 +112,7 @@ data class ListContent(
                 title = "FREKWENCJA",
                 badge = if (counted > 0) "${floor(subjects.sumOf { it.present } * 100.0 / counted).toInt()}%" else "",
                 rows = (
-                    listOfNotNull(Row("Do usprawiedliwienia", "$toExcuse", Style.Highlight).takeIf { toExcuse > 0 }) +
+                    listOfNotNull(Row("Do uspr.", "$toExcuse", Style.Highlight).takeIf { toExcuse > 0 }) +
                         subjects.map { Row(it.subject, "${floor(it.percent).toInt()}%", if (it.percent < 60) Style.Highlight else Style.Normal) }
                     ).take(fit),
                 empty = "Nie ma jeszcze wpisów",
