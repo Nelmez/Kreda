@@ -220,4 +220,63 @@ class ProtocolTest {
         assertNull(Updater.parse(json("https://example.com/Kreda.apk")))
         assertNull(Updater.parse("""{"tag_name":"v2","assets":[]}"""))
     }
+
+    @Test
+    fun attendanceMarginAndPeriodDates() {
+        fun a(subject: String, kind: PresenceKind) = app.kreda.data.Attendance(LocalDate.now(), 1, subject, "x", null, kind, null)
+        val list = List(7) { a("A", PresenceKind.Present) } + List(3) { a("A", PresenceKind.Absent) } +
+            List(1) { a("B", PresenceKind.Late) } + List(3) { a("B", PresenceKind.Excused) } + a("B", PresenceKind.Exempt)
+        val (b, aa) = app.kreda.data.SubjectAttendance.of(list)
+        assertEquals("B", b.subject); assertEquals(4, b.total); assertEquals(2, b.mustAttend); assertEquals(0, b.canMiss)
+        // 7 of 10: four more misses leave 7 of 14 = 50%
+        assertEquals(4, aa.canMiss)
+
+        val acc = app.kreda.data.Account.parse(
+            org.json.JSONObject("""{"Pupil":{"Id":5,"LoginId":9},"Login":{"Id":1},"Unit":{"RestURL":"https://x/api"},
+                "Periods":[{"Id":1,"StartAt":"2026-09-01","EndAt":"2027-01-17"}]}"""), "t",
+        )!!
+        assertEquals(9, acc.loginId)
+        assertEquals(LocalDate.of(2026, 9, 1), acc.periods[0].start)
+    }
+
+    @Test
+    fun gradeCalculator() {
+        val e = listOf(app.kreda.data.GradeCalc.Entry(3.0, 2.0), app.kreda.data.GradeCalc.Entry(4.0, 1.0))
+        assertEquals(10.0 / 3, app.kreda.data.GradeCalc.average(e)!!, 1e-9)
+        // (10 + 3v) / 6 >= 3.75  ->  v >= 4.1667  ->  4+
+        assertEquals("4+", app.kreda.data.GradeCalc.needed(e, 3.75, 3.0))
+        assertNull(app.kreda.data.GradeCalc.needed(e, 5.5, 1.0))
+    }
+
+    @Test
+    fun outgoingMessageAndChanges() {
+        val acc = app.kreda.data.Account.parse(
+            org.json.JSONObject("""{"Pupil":{"Id":5},"Unit":{"RestURL":"https://x/api"},"Partition":"p1","MessageBox":{"GlobalKey":"box","Name":"Me"}}"""), "t",
+        )!!
+        val m = app.kreda.data.OutgoingMessage.build(acc, app.kreda.data.Contact("rcpt", "Teacher", "G"), " Temat ", "a < b\n\nc")
+        assertEquals("Temat", m.getString("Subject"))
+        assertEquals("<p>a &lt; b</p><br><p>c</p>", m.getString("Content"))
+        assertEquals(m.getString("GlobalKey"), m.getString("ThreadKey"))
+        assertEquals("box", m.getJSONObject("Sender").getString("GlobalKey"))
+        assertEquals("rcpt", m.getJSONArray("Receiver").getJSONObject(0).getString("GlobalKey"))
+        assertEquals("p1", m.getString("Partition"))
+
+        assertTrue(app.kreda.background.Changes.fresh(null, listOf("a")) { it }.isEmpty())
+        assertEquals(listOf("b"), app.kreda.background.Changes.fresh(setOf("a"), listOf("a", "b")) { it })
+    }
+
+    @Test
+    fun widgetShowsCurrentThenNext() {
+        val day = LocalDate.of(2026, 12, 8)
+        fun l(n: Int, h: Int, name: String, status: LessonStatus = LessonStatus.Normal) = app.kreda.data.Lesson(
+            day, n, java.time.LocalTime.of(h, 0), java.time.LocalTime.of(h, 45), name, "12", null, null, status, null,
+        )
+        val lessons = listOf(l(1, 8, "A"), l(2, 9, "B", LessonStatus.Cancelled), l(3, 10, "C"))
+        fun at(h: Int, m: Int) = app.kreda.widget.WidgetModel.of(lessons, day.atTime(h, m))
+        assertEquals("TERAZ" to "A", at(8, 10).let { it.label to it.title })
+        assertEquals("potem: C (12)", at(8, 10).footer)
+        assertEquals("NASTĘPNA" to "C", at(9, 10).let { it.label to it.title })
+        assertEquals("Brak kolejnych lekcji", at(11, 0).title)
+        assertEquals("JUTRO", app.kreda.widget.WidgetModel.of(lessons, day.minusDays(1).atTime(20, 0)).label)
+    }
 }

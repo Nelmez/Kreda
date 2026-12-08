@@ -9,6 +9,11 @@ Independent app — not affiliated with VULCAN sp. z o.o.
 - **Oceny**: per-subject averages, grade distribution, period switch, grade details (weight, category, comment, proposed/final)
 - **Wiadomości**: inbox with search, unread badges, HTML messages, attachments
 - **Więcej**: attendance (percentage ring, absences, sending usprawiedliwienia), tests, homework, notes, settings
+- **Frekwencja per przedmiot** with how many lessons you can still miss before dropping below 50%
+- **Kalkulator ocen**: try out grades, or see what you need for a target average
+- **Writing and replying to messages**
+- **Notifications** for new grades, messages and timetable changes (Ustawienia → Powiadomienia; checked about every 30 min)
+- **Home screen widget** with the current or next lesson
 - Offline cache (encrypted), light/dark/Material You, several students per account, demo mode
 
 ## Install and updates
@@ -42,4 +47,4 @@ signed with any other key will not install over an existing copy.
 
 ## Caveat
 The mobile API is private and reverse-engineered, so Vulcan can change it at any time. Sending absence excuses
-has only been tried in demo mode.
+and messages has only been tried in demo mode.

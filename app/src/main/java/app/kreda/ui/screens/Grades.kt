@@ -196,6 +196,7 @@ fun SubjectScreen(subject: SubjectGrades?, onBack: () -> Unit) {
                     }
                 }
             }
+            item { GradeCalculator(subject) }
             if (subject.grades.isNotEmpty()) {
                 item {
                     KredaCard(padding = PaddingValues(vertical = 4.dp)) {

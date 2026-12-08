@@ -68,6 +68,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.kreda.JustifyState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.runtime.mutableIntStateOf
+import app.kreda.data.Period
+import app.kreda.data.SubjectAttendance
+import app.kreda.ui.FitText
+import java.time.LocalDate
+import kotlin.math.floor
 import app.kreda.Section
 import app.kreda.data.Attendance
 import app.kreda.data.Justification
@@ -97,8 +107,11 @@ fun AttendanceScreen(
     justifyState: JustifyState? = null,
     onJustify: (List<Attendance>, String) -> Unit = { _, _ -> },
     onJustifyHandled: () -> Unit = {},
+    periods: List<Period> = emptyList(),
+    startOnSubjects: Boolean = false,
 ) {
     var selecting by rememberSaveable { mutableStateOf(false) }
+    var view by rememberSaveable { mutableIntStateOf(if (startOnSubjects) 1 else 0) }
     var selected by rememberSaveable { mutableStateOf(setOf<String>()) }
     var dialog by rememberSaveable { mutableStateOf(false) }
     var doneCount by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -125,10 +138,12 @@ fun AttendanceScreen(
             )
         } else {
             KredaTopBar("Frekwencja", onBack = onBack)
+            Segments(listOf("Wpisy", "Przedmioty"), view, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { view = it }
         }
         Box(Modifier.weight(1f)) {
             SectionBox(section, onRefresh) { data ->
-                AttendanceList(
+                if (view == 1 && !selecting) SubjectList(section, data, onRefresh, periods)
+                else AttendanceList(
                     section = section, list = data, onRefresh = onRefresh,
                     selecting = selecting, selected = selected, doneCount = doneCount,
                     onDismissDone = { doneCount = null },
@@ -161,6 +176,67 @@ fun AttendanceScreen(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun Segments(labels: List<String>, selected: Int, modifier: Modifier = Modifier, onSelect: (Int) -> Unit) {
+    SingleChoiceSegmentedButtonRow(modifier.fillMaxWidth()) {
+        labels.forEachIndexed { i, label ->
+            SegmentedButton(selected = selected == i, onClick = { onSelect(i) }, shape = SegmentedButtonDefaults.itemShape(i, labels.size), icon = {}) {
+                FitText(label)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SubjectList(section: Section<List<Attendance>>, list: List<Attendance>, onRefresh: () -> Unit, periods: List<Period>) {
+    val s = LocalSemantic.current
+    val today = LocalDate.now()
+    // Classification is per semester, so offer the current one next to the whole year.
+    val semester = periods.firstOrNull { p -> p.start != null && p.end != null && !today.isBefore(p.start) && !today.isAfter(p.end) }
+    var wholeYear by rememberSaveable { mutableStateOf(false) }
+    val shown = if (semester == null || wholeYear) list else list.filter { !it.date.isBefore(semester.start) && !it.date.isAfter(semester.end) }
+    val subjects = SubjectAttendance.of(shown)
+
+    LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp), verticalArrangement = ItemGap) {
+        item { StaleBanner(section, onRefresh) }
+        if (semester != null && periods.size > 1) item {
+            Segments(listOf("Ten semestr", "Cały rok"), if (wholeYear) 1 else 0) { wholeYear = it == 1 }
+        }
+        if (subjects.isEmpty()) item { EmptyState(Icons.Rounded.EventAvailable, "Brak lekcji", "Nie ma jeszcze wpisów w tym okresie.") }
+        items(subjects, key = { it.subject }) { a ->
+            val color = if (a.percent < 50) s.bad else if (a.percent < 75) s.fair else s.excellent
+            KredaCard(Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(a.subject, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    Spacer(Modifier.width(12.dp))
+                    Text(String.format(app.kreda.ui.PL, "%.0f%%", floor(a.percent)), style = MaterialTheme.typography.titleMedium, color = color)
+                }
+                Spacer(Modifier.height(8.dp))
+                LinearProgressIndicator(
+                    progress = { (a.percent / 100).toFloat() }, color = color,
+                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape), drawStopIndicator = {},
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "${a.present} z ${a.total} · " + when {
+                        a.percent < 50 -> "poniżej 50%, brakuje ${plural(a.mustAttend, "obecności", "obecności", "obecności")} z rzędu"
+                        a.canMiss == 0 -> "nie możesz już nic opuścić"
+                        else -> "możesz opuścić jeszcze ${a.canMiss}"
+                    },
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (subjects.isNotEmpty()) item {
+            Text(
+                "Próg 50% liczony od lekcji, które już się odbyły. Spóźnienia liczą się jako obecność.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
     }
 }
 

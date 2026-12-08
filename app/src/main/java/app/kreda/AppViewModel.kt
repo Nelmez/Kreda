@@ -3,7 +3,12 @@ package app.kreda
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import app.kreda.background.Channel
+import app.kreda.background.Notifier
+import app.kreda.background.SyncWorker
+import app.kreda.widget.LessonWidget
 import app.kreda.data.Account
+import app.kreda.data.Contact
 import app.kreda.data.Attendance
 import app.kreda.data.Justification
 import app.kreda.data.Exam
@@ -45,6 +50,12 @@ sealed interface UpdateState {
     data class Ready(val release: Release, val file: File) : UpdateState
     /** release == null: the check itself failed. */
     data class Failed(val release: Release?, val message: String) : UpdateState
+}
+
+sealed interface SendState {
+    data object Sending : SendState
+    data object Sent : SendState
+    data class Failed(val message: String) : SendState
 }
 
 data class Section<T>(val data: T? = null, val loading: Boolean = false, val error: String? = null)
@@ -145,6 +156,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         account.value = list.firstOrNull { it.key == repo.selectedKey } ?: list.first()
         phase.value = Phase.Ready
         refreshAll()
+        backgroundChanged()
     }
 
     // ------------------------------------------------------------------ session
@@ -178,6 +190,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         demo.value = false
         settings.value = Settings()
         phase.value = Phase.Onboarding
+        backgroundChanged()
     }
 
     fun selectAccount(a: Account) {
@@ -188,13 +201,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun updateSettings(s: Settings) {
+        val toggled = s.notifications != repo.settings.notifications
         repo.settings = s
         settings.value = s
+        if (toggled) {
+            // Switching on starts from a clean baseline instead of announcing everything missed meanwhile.
+            repo.forgetSeen()
+            SyncWorker.schedule(getApplication())
+        }
+    }
+
+    fun testNotification() = Notifier.show(getApplication(), Channel.Grades, "test", "Powiadomienia działają", "Tak będzie wyglądać nowa ocena.")
+
+    private fun backgroundChanged() {
+        SyncWorker.schedule(getApplication())
+        LessonWidget.refresh(getApplication())
     }
 
     private fun clearData() {
         grades.value = Section(); weeks.value = emptyMap(); exams.value = Section()
-        homework.value = Section(); attendance.value = Section(); notes.value = Section(); messages.value = Section()
+        homework.value = Section(); attendance.value = Section(); notes.value = Section(); messages.value = Section(); contacts.value = Section()
         gradesPeriod.value = null
     }
 
@@ -258,6 +284,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val raw = repo.timetable(acc, monday, monday.plusDays(6))
                 val parsed = Parse.lessons(raw)
                 repo.store(key, raw)
+                LessonWidget.refresh(getApplication())
                 Section(parsed)
             } catch (e: Exception) {
                 start.copy(loading = false, error = friendly(e))
@@ -277,6 +304,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val from = acc.yearPeriods().firstOrNull()?.start ?: today.minusMonths(3)
         load(attendance, "attendance:$from", Parse::attendance) { repo.attendance(it, from, today) }
     }
+
+    val contacts = MutableStateFlow(Section<List<Contact>>())
+    val sendState = MutableStateFlow<SendState?>(null)
+
+    fun loadContacts() = load(contacts, "contacts", Contact::parse) { repo.addressBook(it) }
+
+    fun sendMessage(to: Contact, subject: String, text: String, threadKey: String?) {
+        val acc = account.value ?: return
+        if (sendState.value == SendState.Sending) return
+        sendState.value = SendState.Sending
+        viewModelScope.launch {
+            sendState.value = try {
+                repo.sendMessage(acc, to, subject, text, threadKey)
+                SendState.Sent
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                SendState.Failed(friendly(e))
+            }
+        }
+    }
+
+    fun clearSendState() { sendState.value = null }
 
     fun markRead(m: Message) {
         if (m.read) return

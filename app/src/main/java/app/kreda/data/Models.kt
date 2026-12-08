@@ -32,7 +32,7 @@ data class Account(
 ) {
     val key: String get() = "$tenant:$unitId:$pupilId"
     val fullName: String get() = "$firstName $lastName".trim()
-    val loginId: Int? get() = raw.obj("Login")?.int("Id")
+    val loginId: Int? get() = raw.obj("Pupil")?.int("LoginId") ?: raw.obj("Login")?.int("Id")
     val initials: String get() = (firstName.take(1) + lastName.take(1)).uppercase()
 
     fun currentPeriod(today: LocalDate = LocalDate.now()): Period? =
@@ -57,8 +57,8 @@ data class Account(
                     number = p.int("Number") ?: 1,
                     level = p.int("Level") ?: 0,
                     current = p.bool("Current"),
-                    start = p.date("Start"),
-                    end = p.date("End"),
+                    start = p.anyDate("StartAt", "Start"),
+                    end = p.anyDate("EndAt", "End"),
                 )
             }
             val constituent = o.obj("ConstituentUnit")
@@ -194,6 +194,8 @@ data class Message(
     val read: Boolean,
     val attachments: List<Attachment>,
     val important: Boolean,
+    val senderKey: String? = null,
+    val threadKey: String? = null,
 ) {
     val preview: String by lazy { htmlToPlain(contentHtml).replace('\n', ' ').take(160) }
 }
@@ -399,6 +401,8 @@ object Parse {
             read = m.str("ReadAt") != null || m.obj("ReadAt") != null || m.obj("DateRead") != null || m.str("DateRead") != null,
             attachments = m.arr("Attachments").objects().map { Attachment(it.str("Name") ?: "Załącznik", it.str("Link")) },
             important = (m.int("Importance") ?: 0) > 0,
+            senderKey = m.obj("Sender")?.str("GlobalKey"),
+            threadKey = m.str("ThreadKey"),
         )
     }.sortedByDescending { it.sentAt }
 }

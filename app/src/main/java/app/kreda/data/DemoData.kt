@@ -211,6 +211,12 @@ object DemoData {
         return arr.toString()
     }
 
+    fun contacts(): String = JSONArray().apply {
+        listOf("Anna Kowalczyk", "Marek Wiśniewski", "Michał Nowicki", "Piotr Zając", "Sekretariat").forEachIndexed { i, n ->
+            put(JSONObject().put("GlobalKey", "demo-contact-$i").put("Name", n).put("Group", "Pracownicy"))
+        }
+    }.toString()
+
     fun messages(): String {
         val m = listOf(
             listOf("Wycieczka do Krakowa — zgody", "Anna Kowalczyk", "<p>Dzień dobry,</p><p>przypominam o dostarczeniu podpisanych zgód na wycieczkę do Krakowa do <b>piątku</b>. Koszt wycieczki to 180 zł.</p><p>Pozdrawiam,<br>Anna Kowalczyk</p>", "0", "1"),

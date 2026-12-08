@@ -2,6 +2,7 @@
 
 package app.kreda.ui.screens
 
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -427,7 +428,7 @@ private fun DayPlanCard(lessons: List<Lesson>, now: LocalDateTime?) {
                 Text(
                     l.start.hm(), style = MaterialTheme.typography.labelLarge,
                     color = (if (isNow) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = alpha),
-                    modifier = Modifier.width(48.dp),
+                    modifier = Modifier.padding(end = 8.dp).widthIn(min = 44.dp), maxLines = 1,
                 )
                 Text(
                     l.subject,

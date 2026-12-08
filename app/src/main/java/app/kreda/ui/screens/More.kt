@@ -2,7 +2,13 @@
 
 package app.kreda.ui.screens
 
+import android.Manifest
 import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.ui.platform.LocalContext
+import app.kreda.background.Notifier
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -302,7 +308,14 @@ fun SettingsScreen(
     onBack: () -> Unit,
     updateState: UpdateState = UpdateState.Idle,
     onCheckUpdate: () -> Unit = {},
+    onTestNotification: () -> Unit = {},
 ) {
+    val context = LocalContext.current
+    var denied by remember { mutableStateOf(false) }
+    val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        denied = !granted
+        if (granted) onSettings(settings.copy(notifications = true))
+    }
     var confirm by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         KredaTopBar("Ustawienia", onBack = onBack)
@@ -359,6 +372,38 @@ fun SettingsScreen(
                             }
                             Switch(checked = settings.dynamicColor, onCheckedChange = { onSettings(settings.copy(dynamicColor = it)) })
                         }
+                    }
+                }
+            }
+
+            item { SectionTitle("Powiadomienia") }
+            item {
+                KredaCard {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconBadge(Icons.Rounded.Notifications, MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Powiadomienia", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                if (denied) "Zezwól na powiadomienia Kredy w ustawieniach telefonu" else "Oceny, wiadomości i zmiany w planie, co ok. 30 min",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Switch(
+                            checked = settings.notifications,
+                            onCheckedChange = { on ->
+                                when {
+                                    !on -> onSettings(settings.copy(notifications = false))
+                                    Notifier.allowed(context) -> onSettings(settings.copy(notifications = true))
+                                    Build.VERSION.SDK_INT >= 33 -> askPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    else -> denied = true
+                                }
+                            },
+                        )
+                    }
+                    if (settings.notifications) {
+                        TextButton(onClick = onTestNotification, modifier = Modifier.fillMaxWidth()) { Text("Wyślij testowe powiadomienie") }
                     }
                 }
             }

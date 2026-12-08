@@ -2,6 +2,11 @@
 
 package app.kreda.ui
 
+import app.kreda.ui.screens.ComposeScreen
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.rounded.Edit
+import android.widget.Toast
 import android.webkit.CookieManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -85,6 +90,7 @@ sealed interface Dest {
     data object Settings : Dest
     data object Messages : Dest
     data class Subject(val id: Int) : Dest
+    data class Compose(val replyTo: String?) : Dest
     data class MessageDetail(val key: String) : Dest
 }
 
@@ -124,6 +130,9 @@ private fun MainShell(vm: AppViewModel) {
     val attendance by vm.attendance.collectAsState()
     val justifyState by vm.justifyState.collectAsState()
     val notes by vm.notes.collectAsState()
+    val contacts by vm.contacts.collectAsState()
+    val sendState by vm.sendState.collectAsState()
+    val context = LocalContext.current
     val updateState by vm.update.collectAsState()
 
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
@@ -168,12 +177,14 @@ private fun MainShell(vm: AppViewModel) {
             if (dest != null) {
                 Box(Modifier.statusBarsPadding().navigationBarsPadding()) {
                     when (dest) {
-                        Dest.Attendance -> AttendanceScreen(attendance, vm::loadAttendance, back, justifyState, vm::justify, vm::clearJustifyState)
+                        Dest.Attendance -> AttendanceScreen(attendance, vm::loadAttendance, back, justifyState, vm::justify, vm::clearJustifyState, acc.yearPeriods())
                         Dest.Exams -> ExamsScreen(exams, vm::loadExams, back)
                         Dest.Homework -> HomeworkScreen(homework, vm::loadHomework, back)
                         Dest.Notes -> NotesScreen(notes, vm::loadNotes, back)
                         Dest.Messages -> Column {
-                            KredaTopBar("Wiadomości", onBack = back)
+                            KredaTopBar("Wiadomości", onBack = back, actions = {
+                                if (acc.messageBoxKey != null) IconButton(onClick = { open(Dest.Compose(null)) }) { Icon(Icons.Rounded.Edit, "Nowa wiadomość") }
+                            })
                             MessagesScreen(messages, vm::loadMessages) { open(Dest.MessageDetail(it.globalKey)) }
                         }
                         Dest.Settings -> SettingsScreen(
@@ -187,9 +198,24 @@ private fun MainShell(vm: AppViewModel) {
                             },
                             onBack = back,
                             updateState = updateState, onCheckUpdate = { vm.checkForUpdate() },
+                            onTestNotification = vm::testNotification,
                         )
                         is Dest.Subject -> SubjectScreen(grades.data?.subjects?.firstOrNull { it.subjectId == dest.id }, back)
-                        is Dest.MessageDetail -> MessageScreen(messages.data?.firstOrNull { it.globalKey == dest.key }, back, vm::markRead)
+                        is Dest.MessageDetail -> MessageScreen(
+                            messages.data?.firstOrNull { it.globalKey == dest.key }, back, vm::markRead,
+                            onReply = if (acc.messageBoxKey != null) ({ open(Dest.Compose(it.globalKey)) }) else null,
+                        )
+                        is Dest.Compose -> ComposeScreen(
+                            replyTo = messages.data?.firstOrNull { it.globalKey == dest.replyTo },
+                            contacts = contacts, onLoadContacts = vm::loadContacts, state = sendState,
+                            onSend = vm::sendMessage,
+                            onSent = {
+                                vm.clearSendState()
+                                Toast.makeText(context, "Wysłano wiadomość", Toast.LENGTH_SHORT).show()
+                                back()
+                            },
+                            onBack = { vm.clearSendState(); back() },
+                        )
                     }
                 }
             } else {
@@ -259,7 +285,7 @@ private fun MainShell(vm: AppViewModel) {
                                         GradesScreen(acc.yearPeriods(), gradesPeriod, grades, vm::loadGrades, { vm.loadGrades() }) { open(Dest.Subject(it)) }
                                     }
                                     Tab.Attendance -> Box(Modifier.statusBarsPadding()) {
-                                        AttendanceScreen(attendance, vm::loadAttendance, onBack = null, justifyState, vm::justify, vm::clearJustifyState)
+                                        AttendanceScreen(attendance, vm::loadAttendance, onBack = null, justifyState, vm::justify, vm::clearJustifyState, acc.yearPeriods())
                                     }
                                     Tab.More -> Column(Modifier.statusBarsPadding()) {
                                         KredaTopBar("Więcej")

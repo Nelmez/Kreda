@@ -24,6 +24,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Reply
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material.icons.rounded.Attachment
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Inbox
@@ -164,7 +166,7 @@ private fun MessageRow(m: Message, onClick: () -> Unit) {
 private val fullStamp = DateTimeFormatter.ofPattern("d MMMM yyyy, H:mm", app.kreda.ui.PL)
 
 @Composable
-fun MessageScreen(message: Message?, onBack: () -> Unit, onSeen: (Message) -> Unit) {
+fun MessageScreen(message: Message?, onBack: () -> Unit, onSeen: (Message) -> Unit, onReply: ((Message) -> Unit)? = null) {
     LaunchedEffect(message?.globalKey) { message?.let(onSeen) }
     val context = LocalContext.current
     val linkColor = MaterialTheme.colorScheme.primary
@@ -219,6 +221,14 @@ fun MessageScreen(message: Message?, onBack: () -> Unit, onSeen: (Message) -> Un
                             Text(a.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
+                }
+            }
+            if (onReply != null) {
+                Spacer(Modifier.height(24.dp))
+                FilledTonalButton(onClick = { onReply(message) }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.AutoMirrored.Rounded.Reply, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Odpowiedz")
                 }
             }
             Spacer(Modifier.height(32.dp))

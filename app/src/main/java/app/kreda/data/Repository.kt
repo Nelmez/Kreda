@@ -61,7 +61,7 @@ class Endpoints(json: String) {
 
 enum class ThemeMode { System, Light, Dark }
 
-data class Settings(val theme: ThemeMode = ThemeMode.System, val dynamicColor: Boolean = false)
+data class Settings(val theme: ThemeMode = ThemeMode.System, val dynamicColor: Boolean = false, val notifications: Boolean = false)
 
 class Repository(private val context: Context) {
     private val prefs = context.getSharedPreferences("kreda", Context.MODE_PRIVATE)
@@ -81,8 +81,32 @@ class Repository(private val context: Context) {
         get() = Settings(
             theme = runCatching { ThemeMode.valueOf(prefs.getString("theme", null)!!) }.getOrDefault(ThemeMode.System),
             dynamicColor = prefs.getBoolean("dynamic", false),
+            notifications = prefs.getBoolean("notifications", false),
         )
-        set(v) = prefs.edit().putString("theme", v.theme.name).putBoolean("dynamic", v.dynamicColor).apply()
+        set(v) = prefs.edit().putString("theme", v.theme.name).putBoolean("dynamic", v.dynamicColor)
+            .putBoolean("notifications", v.notifications).apply()
+
+    // ---------------------------------------------------------------- what notifications have already covered
+
+    private fun seenKey(kind: String, a: Account) = "seen:$kind:${a.key}"
+
+    /** null when this list has never been looked at. */
+    fun seen(kind: String, a: Account): Set<String>? = prefs.getStringSet(seenKey(kind, a), null)?.toSet()
+
+    fun markSeen(kind: String, a: Account, keys: List<String>) {
+        // Hashes, so no grade or message text sits in plain preferences.
+        val old = seen(kind, a).orEmpty()
+        prefs.edit().putStringSet(seenKey(kind, a), (old.take(2000) + keys.map(::hash)).toSet()).apply()
+    }
+
+    fun forgetSeen() {
+        val e = prefs.edit()
+        prefs.all.keys.filter { it.startsWith("seen:") }.forEach { e.remove(it) }
+        e.apply()
+    }
+
+    fun hash(key: String): String =
+        MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }.take(24)
 
     // ---------------------------------------------------------------- accounts
 
@@ -243,6 +267,17 @@ class Repository(private val context: Context) {
             mapOf("box" to box, "pupilId" to a.pupilId.toString()),
             pageSize = 100, maxPages = 2, pupilId = a.pupilId,
         ).toString()
+    }
+
+    suspend fun addressBook(a: Account): String {
+        if (demo) return DemoData.contacts()
+        val box = a.messageBoxKey ?: return "[]"
+        return (api.get(a.restUrl, "addressbook", mapOf("box" to box), a.pupilId) as? JSONArray ?: JSONArray()).toString()
+    }
+
+    suspend fun sendMessage(a: Account, to: Contact, subject: String, text: String, threadKey: String?) {
+        if (demo) { kotlinx.coroutines.delay(400); return }
+        api.post(a.restUrl, "messages", OutgoingMessage.build(a, to, subject, text, threadKey), a.pupilId)
     }
 
     suspend fun markRead(a: Account, m: Message) {
