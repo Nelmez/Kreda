@@ -203,6 +203,9 @@ class Repository(private val context: Context) {
     fun cachedWithin(key: String, millis: Long): Boolean =
         !demo && System.currentTimeMillis() - cacheFile(key).lastModified() < millis
 
+    /** When [key] was last stored (epoch millis), 0 if never. */
+    fun cacheTime(key: String): Long = if (demo) 0 else cacheFile(key).lastModified()
+
     fun store(key: String, raw: String) {
         if (demo) return
         runCatching { cacheFile(key).writeBytes(SecureBox.encrypt(raw.toByteArray())) }

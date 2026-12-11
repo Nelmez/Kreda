@@ -11,4 +11,6 @@
     <string name="widget_attendance">Frekwencja</string>
     <string name="widget_attendance_description">Frekwencja i najsłabsze przedmioty</string>
     <string name="widget_lesson">Teraz i następna</string>
+    <string name="permission_timetable">czytanie planu lekcji z Kredy</string>
+    <string name="permission_timetable_description">Pozwala aplikacji odczytać plan lekcji zapisany w Kredzie (przedmioty, godziny, sale, nauczyciele).</string>
 </resources>
