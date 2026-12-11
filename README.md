@@ -15,6 +15,8 @@ Independent app — not affiliated with VULCAN sp. z o.o.
 - **Notifications** for new grades, messages and timetable changes (Ustawienia → Powiadomienia; checked about every 30 min)
 - **"Czy mogę to opuścić?"**: tap a lesson in Plan to see what missing it does to your frekwencja, or pick several lessons and check them together
 - **Home screen widgets**: current/next lesson, the day's plan, latest grades, upcoming tests and homework, frekwencja
+- **Plan for Storm**: other apps you approve (Storm) can read the cached plan through `content://app.kreda.timetable/lessons`,
+  guarded by the runtime permission `app.kreda.permission.READ_TIMETABLE`
 - Offline cache (encrypted), light/dark/Material You, several students per account, demo mode
 
 ## Install and updates
