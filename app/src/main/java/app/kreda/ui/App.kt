@@ -2,6 +2,7 @@
 
 package app.kreda.ui
 
+import app.kreda.NEEDS_PREMIUM
 import app.kreda.ui.screens.ComposeScreen
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.IconButton
@@ -183,7 +184,7 @@ private fun MainShell(vm: AppViewModel) {
                         Dest.Notes -> NotesScreen(notes, vm::loadNotes, back)
                         Dest.Messages -> Column {
                             KredaTopBar("Wiadomości", onBack = back, actions = {
-                                if (acc.messageBoxKey != null) IconButton(onClick = { open(Dest.Compose(null)) }) { Icon(Icons.Rounded.Edit, "Nowa wiadomość") }
+                                if (acc.messageBoxKey != null && messages.error != NEEDS_PREMIUM) IconButton(onClick = { open(Dest.Compose(null)) }) { Icon(Icons.Rounded.Edit, "Nowa wiadomość") }
                             })
                             MessagesScreen(messages, vm::loadMessages) { open(Dest.MessageDetail(it.globalKey)) }
                         }

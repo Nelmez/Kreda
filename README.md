@@ -7,7 +7,7 @@ Independent app — not affiliated with VULCAN sp. z o.o.
 - **Start**: the lesson happening now (with a progress bar), average, today's plan, new grades, upcoming tests and homework
 - **Plan**: week switcher, swipe between days, substitutions and cancellations highlighted
 - **Oceny**: per-subject averages, grade distribution, period switch, grade details (weight, category, comment, proposed/final)
-- **Wiadomości**: inbox with search, unread badges, HTML messages, attachments
+- **Wiadomości**: inbox with search, unread badges, HTML messages, attachments (only if the account has eduVULCAN Premium; the server refuses otherwise)
 - **Więcej**: attendance (percentage ring, absences, sending usprawiedliwienia), tests, homework, notes, settings
 - **Frekwencja per przedmiot** with how many lessons you can still miss before dropping below 50%
 - **Kalkulator ocen**: try out grades, or see what you need for a target average

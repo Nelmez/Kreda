@@ -29,6 +29,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material.icons.rounded.Attachment
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PriorityHigh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -57,6 +58,7 @@ import androidx.compose.ui.text.fromHtml
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.kreda.NEEDS_PREMIUM
 import app.kreda.Section
 import app.kreda.data.Message
 import app.kreda.ui.EmptyState
@@ -74,6 +76,11 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun MessagesScreen(section: Section<List<Message>>, onRefresh: () -> Unit, onOpen: (Message) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
+    // Nothing saved and the server wants Premium: retrying won't help, so say why instead of showing an error.
+    if (section.error == NEEDS_PREMIUM && section.data == null) {
+        EmptyState(Icons.Rounded.Lock, "Wiadomości są w eduVULCAN Premium", "$NEEDS_PREMIUM Oceny, plan i reszta działają jak dotąd.")
+        return
+    }
     Column(Modifier.fillMaxSize()) {
         TextField(
             value = query,

@@ -58,6 +58,9 @@ sealed interface SendState {
     data class Failed(val message: String) : SendState
 }
 
+/** Shown when the server answers EDUVULCAN_PREMIUM: that part of the service is paid, and Kreda respects that. */
+const val NEEDS_PREMIUM = "Serwer udostępnia to tylko z płatnym eduVULCAN Premium."
+
 data class Section<T>(val data: T? = null, val loading: Boolean = false, val error: String? = null)
 
 enum class Phase { Starting, Onboarding, Ready }
@@ -367,7 +370,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun friendly(e: Exception): String = when (e) {
         is UnknownHostException -> "Brak połączenia z internetem"
-        is HebeException -> "${e.message} (kod ${e.code})"
+        is HebeException -> if ("EDUVULCAN_PREMIUM" in e.message.orEmpty()) NEEDS_PREMIUM else "${e.message} (kod ${e.code})"
         is IllegalArgumentException, is IllegalStateException -> e.message ?: "Coś poszło nie tak"
         is IOException -> e.message ?: "Błąd połączenia"
         else -> e.message ?: "Coś poszło nie tak"

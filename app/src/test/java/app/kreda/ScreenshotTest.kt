@@ -87,6 +87,10 @@ class ScreenshotTest {
         Column { KredaTopBar("Wiadomości"); MessagesScreen(Section(messages), {}, {}) }
     }
 
+    @Test fun messagesPremium() = shot("13_messages_premium", dark = true) {
+        Column { KredaTopBar("Wiadomości"); MessagesScreen(Section(error = NEEDS_PREMIUM), {}, {}) }
+    }
+
     @Test fun message() = shot("08_message") { MessageScreen(messages.first(), {}, {}) }
 
     @Test fun attendance() = shot("09_attendance") {
