@@ -381,14 +381,17 @@ object Parse {
     }.sortedBy { it.date }
 
     fun notes(raw: String): List<Note> = JSONArray(raw).objects().map { n ->
+        val points = n.int("Points")
+        val flag = if (n.has("Positive") && !n.isNull("Positive")) n.bool("Positive") else null
         Note(
             id = n.long("Id") ?: 0,
             date = n.anyDate("ValidAt", "DateValid", "ModifiedAt", "DateModify", "CreatedAt"),
-            positive = if (n.has("Positive") && !n.isNull("Positive")) n.bool("Positive") else null,
+            // Schools with points send Positive=false for praise too, so the sign of the points wins over the flag.
+            positive = if (points != null && points != 0) points > 0 else flag,
             content = n.str("Content") ?: "",
             category = n.obj("Category")?.str("Name"),
             teacher = n.obj("Creator").personName(),
-            points = n.int("Points"),
+            points = points,
         )
     }.sortedByDescending { it.date }
 

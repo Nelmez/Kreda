@@ -157,6 +157,13 @@ class ProtocolTest {
     }
 
     @Test
+    fun pointsDecideWhetherANoteIsPraise() {
+        val notes = Parse.notes("""[{"Id":1,"Positive":false,"Points":100},{"Id":2,"Positive":true,"Points":-5},
+            {"Id":3,"Positive":false,"Points":0},{"Id":4,"Positive":true},{"Id":5}]""").associate { it.id to it.positive }
+        assertEquals(mapOf(1L to true, 2L to false, 3L to false, 4L to true, 5L to null), notes)
+    }
+
+    @Test
     fun gradeValuesAndWeightedAverage() {
         assertEquals(5.0, Parse.gradeValue("5")!!, 1e-9)
         assertEquals(4.5, Parse.gradeValue("4+")!!, 1e-9)
